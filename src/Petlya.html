@@ -1,0 +1,93 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Петля • GIF-студия</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1080px;padding:4vw 22px;background:#111119;color:#faf8ff;font:16px/1.5 system-ui}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:32px}strong{font-size:26px;letter-spacing:-1px}b,a{color:#bbf575}h1{font-size:clamp(32px,5vw,56px);letter-spacing:-2px;line-height:1.1;margin:24px 0}button,input,select,.btn{font:inherit;color:inherit;background:#282835;border:1px solid #40404f;padding:10px 15px;border-radius:13px;max-width:100%}button,.btn,summary{cursor:pointer;font-weight:600}.btn{text-decoration:none}button:hover,.btn:hover{border-color:#b9fa83}button:disabled{opacity:.45}input{min-width:0}#q{flex:1;min-width:180px;padding:16px}.green,.active{background:#bcf778;color:#181821}.pink{background:#c2a6ff;color:#181821}p,small,summary,label{color:#c0bdcf}section,details,article{background:#1c1c28;border-radius:20px;padding:20px;margin:18px 0}#topics button{border-radius:24px;font-size:14px;padding:8px 14px}#topics{margin:18px 0}#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px}article{padding:10px;margin:0;overflow:hidden}img,video{width:100%;height:230px;object-fit:contain;background:#090910;border-radius:12px}video,#made img{height:auto;max-height:410px}article button,article a{font-size:14px;margin:4px}#stage{text-align:center;background:#262039}#stage img{height:42vh}#stage article{background:transparent}#status{color:#d7c6ff}input[type=number]{width:90px}#toast{position:fixed;bottom:15px;left:5%;background:#fafafa;color:#15151a;border-radius:12px;padding:12px;max-width:90%}#toast:empty{display:none}[hidden]{display:none!important}
+</style>
+<header><strong><b>∞</b> Петля</strong><nav><button id="findTab" class="active">Поиск GIF</button><button id="videoTab">Из видео</button></nav></header>
+<main id="searchPane"><h1>Что отправим в чат?</h1>
+<form class="row" id="form"><input id="q" value="котики" placeholder="Сообщение, фильм или настроение" maxlength="50" required><select id="rating" aria-label="Максимальный рейтинг"><option value="g">Для всех · G</option><option value="pg">С родителями · PG</option><option value="pg-13">15+ · до PG-13</option><option value="r">18+ · до R</option></select><button class="green">Найти →</button></form>
+<div class="row" id="topics"></div>
+<div class="row"><button id="attack" class="pink">⚡ Атака гифок</button><button id="top">Топ-10 GIF</button><label><input id="live" type="checkbox"> Искать при вводе</label></div>
+<p>«Атака» меняет GIF здесь каждые 4 секунды. Вы сами выбираете, чем поделиться.</p>
+<details id="settings" open><summary>Подключение GIPHY и возрастные фильтры</summary>
+<p>Создайте приложение API в <a href="https://developers.giphy.com/dashboard/" target="_blank" rel="noopener">кабинете GIPHY</a>. Ключ действует в этой вкладке и передаётся только GIPHY вместе с запросами. При поиске на лету туда уходит и незаконченный текст.</p>
+<div class="row"><input type="password" id="api" placeholder="Ключ GIPHY API" autocomplete="off"><button id="connect">Подключить и найти</button></div>
+<p>15+ и 18+ — приблизительные настройки верхней границы рейтинга GIPHY. Они не гарантируют возрастную проверку. На внешнем сайте действуют его настройки.</p></details>
+<p id="status" role="status">Без ключа доступен поиск на сайте GIPHY и редактор видео.</p>
+<a id="external" target="_blank" rel="noopener">Открыть поиск на GIPHY ↗</a>
+<section id="stage" hidden></section><p>Powered by GIPHY</p><div id="grid"></div><button hidden id="more">Ещё GIF</button></main>
+<main id="editor" hidden><h1>Сделать GIF из видео</h1><p>Видео остаётся на устройстве. Выберите фрагмент до 6 секунд.</p>
+<input id="file" type="file" accept="video/*"><section id="cut" hidden><video muted controls playsinline id="movie"></video>
+<div class="row"><button id="mark">Начать отсюда</button><label>Старт, с <input type="number" id="start" min="0" step=".1" value="0"></label><label>Длина, с <input type="number" id="len" min=".2" max="6" step=".1" value="3"></label><button class="green" id="make">Создать GIF</button></div></section><p id="progress" role="status"></p><div id="made"></div></main>
+<section><strong>В чат</strong><p>Для Telegram выберите получателя в окне отправки. Для Discord скопируйте ссылку и вставьте её в чат. GIF из видео можно скачать и прикрепить к сообщению в любой соцсети.</p><div class="row"><a class="btn" href="https://web.telegram.org/" target="_blank" rel="noopener">Telegram ↗</a><a class="btn" href="https://discord.com/app" target="_blank" rel="noopener">Discord ↗</a></div></section><div id="toast" role="status"></div>
+<script>
+const $=id=>document.getElementById(id),on=(id,f)=>$(id).onclick=f;
+let timer,delay,notice,controller,items=[],mode=false,index=0,localURL,videoURL;
+function say(s){$('toast').textContent=s;clearTimeout(notice);notice=setTimeout(()=>$('toast').textContent='',3000)}
+function stop(){clearInterval(timer);timer=null;$('stage').hidden=true;$('stage').replaceChildren();$('attack').textContent='⚡ Атака гифок'}
+function reset(){clearTimeout(delay);controller?.abort();stop();items=[];$('grid').replaceChildren();$('more').hidden=true;$('external').href='https://giphy.com/search/'+encodeURIComponent($('q').value.trim())}
+function tab(v){stop();clearTimeout(delay);$('editor').hidden=!v;$('searchPane').hidden=v;$('videoTab').classList.toggle('active',v);$('findTab').classList.toggle('active',!v)}
+on('videoTab',()=>tab(true));on('findTab',()=>tab(false));
+function action(box,t,f){let el=document.createElement('button');el.textContent=t;el.onclick=f;box.append(el)}
+for(let t of ['Котики','Собачки','Фурри','Мемы','Смех','Любовь','Обнимашки','Танцы','Привет','Спасибо','Шок','С днём рождения'])action($('topics'),t,()=>{$('q').value=t;search()});
+function card(g){
+let box=document.createElement('article'),img=new Image();img.loading='lazy';img.alt=g.title||'GIF';img.src=g.images.fixed_height.url;box.append(img);
+let link=g.images.original.url;
+action(box,'Telegram',()=>window.open('https://t.me/share/url?url='+encodeURIComponent(link),'_blank','noopener'));
+action(box,'Копировать',async()=>{try{await navigator.clipboard.writeText(link);say('Ссылка скопирована')}catch{prompt('Скопируйте ссылку',link)}});
+let a=document.createElement('a');a.href=g.url;a.target='_blank';a.rel='noopener';a.textContent='GIPHY ↗';box.append(a);return box}
+async function search(trend=false,play=false,append=false){
+if(!append)reset();else controller?.abort();
+mode=trend;let key=$('api').value.trim(),q=$('q').value.trim(),s=$('status');
+if(!key){$('settings').open=true;s.textContent='Для подборки нужен ключ GIPHY. Можно открыть поиск по ссылке ниже.';return}
+if(!trend&&!q){s.textContent='Введите запрос';return}
+let c=controller=new AbortController();$('more').hidden=true;s.textContent='Ищем…';
+let params=new URLSearchParams({api_key:key,rating:$('rating').value,limit:trend?10:20,offset:items.length});
+if(!trend){params.set('q',q.toLowerCase()==='фурри'?'furry':q);params.set('lang','ru')}
+try{let r=await fetch('https://api.giphy.com/v1/gifs/'+(trend?'trending':'search')+'?'+params,{signal:c.signal});
+if(!r.ok)throw Error(r.status===429?'Лимит GIPHY исчерпан. Попробуйте позже.':'Ошибка GIPHY '+r.status+'. Проверьте ключ.');
+let {data,pagination}=await r.json();if(c.signal.aborted)return;
+$('settings').open=false;items.push(...data);for(let g of data)$('grid').append(card(g));
+s.textContent=items.length?(trend?'Популярное на GIPHY':'По запросу «'+q+'»')+' · '+items.length:'Ничего не найдено. Попробуйте другую фразу.';
+$('more').hidden=trend||!data.length||items.length>=pagination.total_count;
+if(play&&items.length)run()
+}catch(e){if(!c.signal.aborted)s.textContent=e instanceof TypeError?'Нет связи с GIPHY. Проверьте интернет или откройте поиск на сайте.':e.message}}
+function run(){index=0;let show=()=>$('stage').replaceChildren(card(items[index++%items.length]));show();$('stage').hidden=false;$('attack').textContent='■ Остановить';timer=setInterval(show,4000)}
+on('attack',()=>timer?stop():items.length?run():search(false,true));on('top',()=>search(true));on('more',()=>search(mode,false,true));on('connect',()=>search());
+$('form').onsubmit=e=>{e.preventDefault();search()};
+$('q').oninput=()=>{reset();$('status').textContent='Нажмите «Найти»';if($('live').checked&&$('q').value.trim())delay=setTimeout(()=>search(),850)};
+$('live').onchange=()=>clearTimeout(delay);$('rating').onchange=()=>search(mode);$('api').oninput=reset;reset();
+function encoder(w,h){
+let bytes=new Uint8Array(2048+Math.ceil((w*h*1.16+50)*60)),n=0;
+function put(...a){bytes.set(a,n);n+=a.length}
+function word(x){put(x&255,x>>8)}
+put(71,73,70,56,57,97);word(w);word(h);put(247,0,0);
+for(let i=0;i<256;i++)put(Math.round((i>>5)*255/7),Math.round(((i>>2)&7)*255/7),(i&3)*85);
+put(33,255,11,...Array.from('NETSCAPE2.0',x=>x.charCodeAt(0)),3,1,0,0,0);
+function frame(p){
+put(33,249,4,4,10,0,0,0,44,0,0,0,0);word(w);word(h);put(0,8);
+let block=n++,bits=0,buf=0;
+function emit(x){if(n-block===256){bytes[block]=255;block=n++}bytes[n++]=x}
+function code(x){buf|=x<<bits;bits+=9;while(bits>=8){emit(buf&255);buf>>>=8;bits-=8}}
+// Reset before the GIF dictionary needs ten-bit codes.
+for(let i=0;i<p.length;i+=4){if(i%1000===0)code(256);code((p[i]&224)|((p[i+1]&224)>>3)|(p[i+2]>>6))}
+code(257);if(bits)emit(buf);bytes[block]=n-block-1;put(0)}
+return {frame,end(){put(59);return bytes.slice(0,n)}}}
+const v=$('movie'),msg=$('progress');
+$('file').onchange=()=>{let f=$('file').files[0];if(!f)return;
+URL.revokeObjectURL(videoURL);URL.revokeObjectURL(localURL);$('made').replaceChildren();$('cut').hidden=true;msg.textContent='Загрузка…';$('start').value=0;
+v.onloadeddata=()=>{$('cut').hidden=false;msg.textContent=''};v.onerror=()=>msg.textContent='Браузер не открыл видео. Попробуйте MP4 с H.264.';v.src=videoURL=URL.createObjectURL(f)};
+on('mark',()=>$('start').value=v.currentTime.toFixed(1));
+function seek(t){return new Promise((ok,fail)=>{let timeout=setTimeout(()=>{v.onseeked=null;fail(Error('Не удалось прочитать кадр'))},8000);v.onseeked=()=>{clearTimeout(timeout);ok()};v.currentTime=t})}
+on('make',async()=>{
+let t=+$('start').value,d=+$('len').value;
+if(!(t>=0&&t<v.duration&&d>=.2&&d<=6)){msg.textContent='Проверьте начало фрагмента и длину от 0,2 до 6 секунд.';return}
+let count=Math.min(60,Math.ceil(Math.min(d,v.duration-t)*10)),canvas=document.createElement('canvas'),scale=Math.min(1,360/Math.max(v.videoWidth,v.videoHeight));
+canvas.width=Math.max(1,Math.round(v.videoWidth*scale));canvas.height=Math.max(1,Math.round(v.videoHeight*scale));
+let ctx=canvas.getContext('2d',{willReadFrequently:true}),gif=encoder(canvas.width,canvas.height);
+v.pause();v.controls=false;$('file').disabled=$('make').disabled=true;
+try{for(let i=0;i<count;i++){msg.textContent='Кадр '+(i+1)+' из '+count;await seek(t+i/10);ctx.drawImage(v,0,0,canvas.width,canvas.height);gif.frame(ctx.getImageData(0,0,canvas.width,canvas.height).data)}
+let blob=new Blob([gif.end()],{type:'image/gif'});URL.revokeObjectURL(localURL);localURL=URL.createObjectURL(blob);
+let img=new Image(),a=document.createElement('a');img.src=a.href=localURL;a.download='petlya.gif';a.textContent='Скачать GIF ↓';$('made').replaceChildren(img,a);
+msg.textContent='Готово · '+(blob.size/1048576).toFixed(2)+' МБ · 10 кадров/с'
+}catch(e){msg.textContent=e.message}finally{v.controls=true;$('file').disabled=$('make').disabled=false}});
+</script></html>
